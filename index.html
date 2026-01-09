@@ -1,0 +1,793 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>PulseMesh • Comunicación Descentralizada en Red Mesh</title>
+    <meta name="description" content="PWA de red en malla para comunicación offline, descentralizada y cifrada">
+    
+    <!-- PWA Config -->
+    <meta name="theme-color" content="#0a0e17">
+    <link rel="manifest" href="./manifest.webmanifest">
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22 fill=%22%235eead4%22>🌀</text></svg>">
+    
+    <!-- CSS -->
+    <link rel="stylesheet" href="styles.css">
+    
+    <!-- Leaflet CSS para el mapa -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+          integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+          crossorigin=""/>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css"/>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css"/>
+    
+    <!-- Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body>
+    <!-- App Container -->
+    <div class="app-container">
+        <!-- Header -->
+        <header class="app-header">
+            <div class="header-left">
+                <div class="logo">
+                    <i class="fas fa-satellite-dish"></i>
+                    <h1>PulseMesh <span class="version-badge">v1.0.0</span></h1>
+                </div>
+                <div class="network-status">
+                    <span class="status-indicator" id="statusIndicator"></span>
+                    <span id="nodeCount">0 nodos</span>
+                    <span class="signal-strength-mini" id="signalStrengthMini">
+                        <i class="fas fa-signal"></i> --
+                    </span>
+                </div>
+            </div>
+            <div class="header-right">
+                <button class="icon-btn" id="toggleTheme" title="Cambiar tema">
+                    <i class="fas fa-moon"></i>
+                </button>
+                <button class="icon-btn" id="fullscreenBtn" title="Pantalla completa">
+                    <i class="fas fa-expand"></i>
+                </button>
+                <button class="icon-btn" id="installBtn" title="Instalar App">
+                    <i class="fas fa-download"></i>
+                </button>
+                <button class="icon-btn" id="settingsBtn" title="Configuración">
+                    <i class="fas fa-cog"></i>
+                </button>
+            </div>
+        </header>
+
+        <!-- Main Content - Layout modificado para mapa principal -->
+        <main class="main-content">
+            <!-- Panel Izquierdo: Chat y Mensajes -->
+            <section class="panel chat-panel">
+                <div class="panel-header">
+                    <h2><i class="fas fa-comments"></i> Comunicación</h2>
+                    <div class="chat-controls">
+                        <div class="message-type-selector">
+                            <button class="msg-type-btn active" data-type="all" title="Todos los mensajes">
+                                <i class="fas fa-layer-group"></i>
+                            </button>
+                            <button class="msg-type-btn" data-type="broadcast" title="Broadcast">
+                                <i class="fas fa-bullhorn"></i>
+                            </button>
+                            <button class="msg-type-btn" data-type="direct" title="Mensajes directos">
+                                <i class="fas fa-user"></i>
+                            </button>
+                            <button class="msg-type-btn" data-type="emergency" title="Emergencia">
+                                <i class="fas fa-exclamation-triangle"></i>
+                            </button>
+                        </div>
+                        <div class="panel-controls">
+                            <button class="btn-sm" id="encryptNewKeyBtn" title="Nuevas claves">
+                                <i class="fas fa-key"></i>
+                            </button>
+                            <button class="btn-sm" id="clearChatBtn">
+                                <i class="fas fa-trash"></i> Limpiar
+                            </button>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="message-container" id="messageContainer">
+                    <div class="welcome-message">
+                        <i class="fas fa-satellite"></i>
+                        <h3>Bienvenido a PulseMesh</h3>
+                        <p>Tu red descentralizada está lista. Activa el nodo para comenzar.</p>
+                        <div class="welcome-stats">
+                            <div class="stat-chip">
+                                <i class="fas fa-shield-alt"></i>
+                                <span>Cifrado E2E Activado</span>
+                            </div>
+                            <div class="stat-chip">
+                                <i class="fas fa-bolt"></i>
+                                <span>0ms Latencia</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="message-input-container">
+                    <div class="input-header">
+                        <div class="input-group-combined">
+                            <select id="messageType" class="select-sm">
+                                <option value="broadcast"><i class="fas fa-bullhorn"></i> Broadcast</option>
+                                <option value="direct"><i class="fas fa-user"></i> Directo</option>
+                                <option value="emergency"><i class="fas fa-exclamation-triangle"></i> Emergencia</option>
+                            </select>
+                            <select id="recipientSelect" class="select-sm" disabled>
+                                <option value="">Seleccionar nodo...</option>
+                            </select>
+                            <button class="btn-sm btn-outline" id="attachEncryptedBtn" title="Archivo cifrado">
+                                <i class="fas fa-file-shield"></i>
+                            </button>
+                        </div>
+                    </div>
+                    <div class="input-area">
+                        <div class="input-wrapper">
+                            <textarea 
+                                id="messageInput" 
+                                placeholder="Escribe tu mensaje cifrado... (Máx. 2000 caracteres)"
+                                maxlength="2000"
+                                rows="3"
+                            ></textarea>
+                            <div class="input-hints">
+                                <span class="hint-item"><i class="fas fa-lock"></i> Cifrado automático</span>
+                                <span class="hint-item"><i class="fas fa-route"></i> Máx. 15 saltos</span>
+                            </div>
+                        </div>
+                        <div class="input-actions">
+                            <button class="icon-btn" id="voiceRecordBtn" title="Grabar audio">
+                                <i class="fas fa-microphone"></i>
+                            </button>
+                            <button class="icon-btn" id="locationBtn" title="Compartir ubicación">
+                                <i class="fas fa-location-dot"></i>
+                            </button>
+                            <button class="icon-btn" id="quickTemplateBtn" title="Plantillas rápidas">
+                                <i class="fas fa-bolt"></i>
+                            </button>
+                            <button class="btn-primary btn-send" id="sendBtn">
+                                <i class="fas fa-paper-plane"></i> Enviar
+                            </button>
+                        </div>
+                    </div>
+                    <div class="input-footer">
+                        <div class="char-counter">
+                            <span id="charCount">0/2000</span>
+                            <div class="char-progress">
+                                <div class="char-progress-bar" id="charProgressBar"></div>
+                            </div>
+                        </div>
+                        <div class="encryption-status">
+                            <i class="fas fa-lock"></i>
+                            <span>AES-256-GCM | ECDH-384</span>
+                            <div class="encryption-indicator" id="encryptionIndicator"></div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Panel Central: Mapa de la Red -->
+            <section class="panel map-panel">
+                <div class="panel-header">
+                    <h2><i class="fas fa-map-marked-alt"></i> Mapa de la Red Mesh</h2>
+                    <div class="panel-controls">
+                        <button class="btn-sm" id="mapLocateBtn" title="Mi ubicación">
+                            <i class="fas fa-location-crosshairs"></i>
+                        </button>
+                        <button class="btn-sm" id="mapLayersBtn" title="Capas del mapa">
+                            <i class="fas fa-layer-group"></i>
+                        </button>
+                        <button class="btn-sm" id="mapScanBtn" title="Escanear red">
+                            <i class="fas fa-wifi"></i> Escanear
+                        </button>
+                        <button class="btn-sm btn-primary" id="toggleNodeBtn">
+                            <i class="fas fa-power-off"></i> <span id="nodeToggleText">Activar Nodo</span>
+                        </button>
+                    </div>
+                </div>
+                
+                <div class="map-container">
+                    <div id="networkMap"></div>
+                    <div class="map-overlay">
+                        <div class="map-stats">
+                            <div class="map-stat">
+                                <i class="fas fa-users"></i>
+                                <div>
+                                    <span class="map-stat-value" id="mapNodeCount">0</span>
+                                    <span class="map-stat-label">Nodos</span>
+                                </div>
+                            </div>
+                            <div class="map-stat">
+                                <i class="fas fa-signal"></i>
+                                <div>
+                                    <span class="map-stat-value" id="mapSignalStrength">--%</span>
+                                    <span class="map-stat-label">Señal</span>
+                                </div>
+                            </div>
+                            <div class="map-stat">
+                                <i class="fas fa-route"></i>
+                                <div>
+                                    <span class="map-stat-value" id="mapHops">0</span>
+                                    <span class="map-stat-label">Saltos</span>
+                                </div>
+                            </div>
+                            <div class="map-stat">
+                                <i class="fas fa-satellite"></i>
+                                <div>
+                                    <span class="map-stat-value" id="mapCoverage">0km²</span>
+                                    <span class="map-stat-label">Cobertura</span>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="map-legend">
+                            <div class="legend-item">
+                                <div class="legend-color node-self"></div>
+                                <span>Tu nodo</span>
+                            </div>
+                            <div class="legend-item">
+                                <div class="legend-color node-direct"></div>
+                                <span>Conexión directa</span>
+                            </div>
+                            <div class="legend-item">
+                                <div class="legend-color node-indirect"></div>
+                                <span>Conexión indirecta</span>
+                            </div>
+                            <div class="legend-item">
+                                <div class="legend-color node-emergency"></div>
+                                <span>Emergencia</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="map-controls">
+                        <button class="map-control-btn" id="mapZoomIn" title="Acercar">
+                            <i class="fas fa-plus"></i>
+                        </button>
+                        <button class="map-control-btn" id="mapZoomOut" title="Alejar">
+                            <i class="fas fa-minus"></i>
+                        </button>
+                        <button class="map-control-btn" id="mapFullscreen" title="Pantalla completa">
+                            <i class="fas fa-expand"></i>
+                        </button>
+                    </div>
+                </div>
+                
+                <div class="map-bottom-panel">
+                    <div class="map-tabs">
+                        <button class="map-tab active" data-tab="nodes">
+                            <i class="fas fa-network-wired"></i>
+                            <span>Nodos Activos</span>
+                            <span class="tab-badge" id="activeNodesBadge">0</span>
+                        </button>
+                        <button class="map-tab" data-tab="messages">
+                            <i class="fas fa-broadcast-tower"></i>
+                            <span>Mensajes en Tránsito</span>
+                            <span class="tab-badge" id="transitMessagesBadge">0</span>
+                        </button>
+                        <button class="map-tab" data-tab="routes">
+                            <i class="fas fa-route"></i>
+                            <span>Rutas Óptimas</span>
+                        </button>
+                    </div>
+                    <div class="map-tab-content active" id="nodesTab">
+                        <div class="node-list-header">
+                            <h4><i class="fas fa-list"></i> Nodos en la Red</h4>
+                            <button class="btn-sm btn-outline" id="refreshNodesBtn">
+                                <i class="fas fa-sync-alt"></i>
+                            </button>
+                        </div>
+                        <div class="node-list-container" id="nodeListContainer">
+                            <!-- Lista dinámica de nodos -->
+                        </div>
+                    </div>
+                    <div class="map-tab-content" id="messagesTab">
+                        <div class="transit-messages-container" id="transitMessagesContainer">
+                            <!-- Mensajes en tránsito -->
+                        </div>
+                    </div>
+                    <div class="map-tab-content" id="routesTab">
+                        <div class="routes-container" id="routesContainer">
+                            <!-- Rutas óptimas -->
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Panel Derecho: Estado y Herramientas -->
+            <section class="panel info-panel">
+                <div class="panel-header">
+                    <h2><i class="fas fa-chart-network"></i> Estado del Sistema</h2>
+                    <div class="panel-controls">
+                        <button class="btn-sm" id="exportReportBtn" title="Reporte PDF">
+                            <i class="fas fa-file-pdf"></i>
+                        </button>
+                    </div>
+                </div>
+                
+                <div class="info-sections">
+                    <!-- Estado de Red -->
+                    <div class="info-section">
+                        <h3><i class="fas fa-wave-square"></i> Estado de Red</h3>
+                        <div class="network-health">
+                            <div class="health-metric">
+                                <div class="metric-header">
+                                    <span>Conectividad</span>
+                                    <span class="metric-value" id="connectivityValue">0%</span>
+                                </div>
+                                <div class="metric-bar">
+                                    <div class="metric-progress" id="connectivityBar" style="width: 0%"></div>
+                                </div>
+                            </div>
+                            <div class="health-metric">
+                                <div class="metric-header">
+                                    <span>Estabilidad</span>
+                                    <span class="metric-value" id="stabilityValue">0%</span>
+                                </div>
+                                <div class="metric-bar">
+                                    <div class="metric-progress" id="stabilityBar" style="width: 0%"></div>
+                                </div>
+                            </div>
+                            <div class="health-metric">
+                                <div class="metric-header">
+                                    <span>Velocidad</span>
+                                    <span class="metric-value" id="speedValue">0 KB/s</span>
+                                </div>
+                                <div class="metric-bar">
+                                    <div class="metric-progress" id="speedBar" style="width: 0%"></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- Tu Nodo -->
+                    <div class="info-section">
+                        <h3><i class="fas fa-microchip"></i> Tu Nodo</h3>
+                        <div class="node-info-card">
+                            <div class="node-avatar">
+                                <div class="avatar-circle" id="nodeAvatar">
+                                    PM
+                                </div>
+                                <div class="node-status-badge" id="nodeStatusBadge">
+                                    <i class="fas fa-power-off"></i>
+                                </div>
+                            </div>
+                            <div class="node-details">
+                                <h4 id="nodeNameDisplay">Nodo PulseMesh</h4>
+                                <div class="node-id-display">
+                                    <code id="nodeIdDisplay">Cargando...</code>
+                                    <button class="icon-btn-sm" id="copyNodeIdBtn">
+                                        <i class="fas fa-copy"></i>
+                                    </button>
+                                </div>
+                                <div class="node-metrics">
+                                    <div class="node-metric">
+                                        <i class="fas fa-clock"></i>
+                                        <span>Uptime:</span>
+                                        <strong id="nodeUptime">00:00:00</strong>
+                                    </div>
+                                    <div class="node-metric">
+                                        <i class="fas fa-database"></i>
+                                        <span>Almacenamiento:</span>
+                                        <strong id="nodeStorage">0/∞</strong>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- Seguridad -->
+                    <div class="info-section">
+                        <h3><i class="fas fa-shield-alt"></i> Seguridad</h3>
+                        <div class="security-status">
+                            <div class="security-item success">
+                                <i class="fas fa-lock"></i>
+                                <div>
+                                    <h4>Cifrado E2E</h4>
+                                    <p>AES-256-GCM activo</p>
+                                </div>
+                            </div>
+                            <div class="security-item warning">
+                                <i class="fas fa-key"></i>
+                                <div>
+                                    <h4>Claves Ephemeral</h4>
+                                    <p>Renovación cada 24h</p>
+                                </div>
+                            </div>
+                            <div class="security-item">
+                                <i class="fas fa-fingerprint"></i>
+                                <div>
+                                    <h4>Identidad</h4>
+                                    <p>Verificada por red</p>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="security-actions">
+                            <button class="btn-sm btn-outline" id="securityAuditBtn">
+                                <i class="fas fa-search"></i> Auditoría
+                            </button>
+                            <button class="btn-sm btn-outline" id="keyManagementBtn">
+                                <i class="fas fa-key"></i> Claves
+                            </button>
+                        </div>
+                    </div>
+                    
+                    <!-- Herramientas Rápidas -->
+                    <div class="info-section">
+                        <h3><i class="fas fa-tools"></i> Herramientas</h3>
+                        <div class="tool-grid">
+                            <button class="tool-btn" id="diagnosticToolBtn" data-tool="diagnostic">
+                                <div class="tool-icon">
+                                    <i class="fas fa-stethoscope"></i>
+                                </div>
+                                <span>Diagnóstico</span>
+                            </button>
+                            <button class="tool-btn" id="backupToolBtn" data-tool="backup">
+                                <div class="tool-icon">
+                                    <i class="fas fa-database"></i>
+                                </div>
+                                <span>Respaldar</span>
+                            </button>
+                            <button class="tool-btn" id="meshConfigBtn" data-tool="config">
+                                <div class="tool-icon">
+                                    <i class="fas fa-sliders-h"></i>
+                                </div>
+                                <span>Configurar</span>
+                            </button>
+                            <button class="tool-btn" id="networkAnalyzerBtn" data-tool="analyzer">
+                                <div class="tool-icon">
+                                    <i class="fas fa-chart-bar"></i>
+                                </div>
+                                <span>Analizar</span>
+                            </button>
+                            <button class="tool-btn" id="qosMonitorBtn" data-tool="qos">
+                                <div class="tool-icon">
+                                    <i class="fas fa-tachometer-alt"></i>
+                                </div>
+                                <span>Calidad</span>
+                            </button>
+                            <button class="tool-btn" id="emergencyBroadcastBtn" data-tool="emergency">
+                                <div class="tool-icon">
+                                    <i class="fas fa-siren"></i>
+                                </div>
+                                <span>Emergencia</span>
+                            </button>
+                        </div>
+                    </div>
+                    
+                    <!-- Historial de Actividad -->
+                    <div class="info-section">
+                        <h3><i class="fas fa-history"></i> Actividad Reciente</h3>
+                        <div class="activity-timeline" id="activityTimeline">
+                            <!-- Actividad dinámica -->
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </main>
+
+        <!-- Status Bar Mejorada -->
+        <footer class="status-bar">
+            <div class="status-left">
+                <div class="status-item">
+                    <i class="fas fa-server"></i>
+                    <span>Nodo:</span>
+                    <strong id="nodeStatusText">Inactivo</strong>
+                </div>
+                <div class="status-item">
+                    <i class="fas fa-wifi"></i>
+                    <span>Conexiones:</span>
+                    <strong id="connectionsCount">0</strong>
+                </div>
+                <div class="status-item">
+                    <i class="fas fa-inbox"></i>
+                    <span>Cola:</span>
+                    <strong id="queueCount">0</strong>
+                </div>
+                <div class="status-item">
+                    <i class="fas fa-shield-alt"></i>
+                    <span>Cifrado:</span>
+                    <strong id="encryptionStatus">Activo</strong>
+                </div>
+            </div>
+            <div class="status-center">
+                <div class="signal-meter">
+                    <div class="signal-bars">
+                        <div class="signal-bar"></div>
+                        <div class="signal-bar"></div>
+                        <div class="signal-bar"></div>
+                        <div class="signal-bar"></div>
+                        <div class="signal-bar"></div>
+                    </div>
+                    <span id="signalValue">--dBm</span>
+                </div>
+                <div class="throughput-meter">
+                    <i class="fas fa-arrow-up"></i>
+                    <span id="uploadSpeed">0 KB/s</span>
+                    <i class="fas fa-arrow-down"></i>
+                    <span id="downloadSpeed">0 KB/s</span>
+                </div>
+            </div>
+            <div class="status-right">
+                <div class="status-item">
+                    <i class="fas fa-clock"></i>
+                    <span id="currentTime">--:--</span>
+                </div>
+                <div class="status-item">
+                    <i class="fas fa-battery-three-quarters"></i>
+                    <span id="batteryLevel">--%</span>
+                </div>
+                <div class="status-item" id="gpsStatus">
+                    <i class="fas fa-satellite"></i>
+                    <span>GPS: --</span>
+                </div>
+                <button class="status-alert" id="systemAlertBtn">
+                    <i class="fas fa-bell"></i>
+                    <span class="alert-count" id="alertCount">0</span>
+                </button>
+            </div>
+        </footer>
+    </div>
+
+    <!-- Modales -->
+    <div class="modal" id="settingsModal">
+        <div class="modal-content modal-lg">
+            <div class="modal-header">
+                <h2><i class="fas fa-cogs"></i> Configuración del Sistema</h2>
+                <button class="close-modal">&times;</button>
+            </div>
+            <div class="modal-body">
+                <!-- Contenido cargado dinámicamente -->
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal de Mapa Completo -->
+    <div class="modal" id="fullMapModal">
+        <div class="modal-content modal-full">
+            <div class="modal-header">
+                <h2><i class="fas fa-globe-americas"></i> Mapa Completo de la Red</h2>
+                <button class="close-modal">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div id="fullNetworkMap"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal de Diagnóstico -->
+    <div class="modal" id="diagnosticModal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2><i class="fas fa-stethoscope"></i> Diagnóstico del Sistema</h2>
+                <button class="close-modal">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div class="diagnostic-results" id="diagnosticResults">
+                    <!-- Resultados del diagnóstico -->
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- JavaScript -->
+    <!-- Leaflet JS -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+            integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+            crossorigin=""></script>
+    <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+    
+    <!-- Librerías de utilidad -->
+    <script src="https://cdn.jsdelivr.net/npm/axios@1.6.0/dist/axios.min.js"></script>
+    
+    <!-- Nuestros módulos -->
+    <!-- Nota: Asegúrate de tener estos archivos en tu proyecto -->
+    <script type="module" src="lib/utils.js"></script>
+    <script type="module" src="lib/state-manager.js"></script>
+    <script type="module" src="lib/crypto-module.js"></script>
+    <script type="module" src="lib/webrtc-module.js"></script>
+    <script type="module" src="lib/map-module.js"></script>
+    <script type="module" src="lib/message-service.js"></script>
+    <script type="module" src="lib/data-manager.js"></script>
+    <script type="module" src="lib/ui-manager.js"></script>
+    <script type="module" src="lib/signal-client.js"></script>
+    <script type="module" src="main.js"></script>
+
+    <!-- Script de inicialización y configuración de event listeners -->
+    <script>
+        // Inicializar la aplicación cuando el DOM esté listo
+        document.addEventListener('DOMContentLoaded', async () => {
+            try {
+                console.log('🚀 Iniciando PulseMesh...');
+                
+                // Esperar a que se carguen los módulos
+                await new Promise(resolve => setTimeout(resolve, 500));
+                
+                // Verificar que PulseMesh esté disponible
+                if (!window.PulseMesh) {
+                    console.error('❌ PulseMesh no está disponible');
+                    return;
+                }
+                
+                // Inicializar la aplicación
+                await window.PulseMesh.initialize();
+                
+                // Configurar event listeners básicos
+                setupBasicEventListeners();
+                
+                console.log('✅ PulseMesh iniciado correctamente');
+                
+            } catch (error) {
+                console.error('❌ Error al iniciar PulseMesh:', error);
+                showError('Error de inicio', error.message);
+            }
+        });
+        
+        function setupBasicEventListeners() {
+            // Botón de activar/desactivar nodo
+            const toggleNodeBtn = document.getElementById('toggleNodeBtn');
+            if (toggleNodeBtn) {
+                toggleNodeBtn.addEventListener('click', async () => {
+                    try {
+                        const isActive = await window.PulseMesh.toggleNode();
+                        updateNodeStatus(isActive);
+                    } catch (error) {
+                        console.error('❌ Error al activar nodo:', error);
+                    }
+                });
+            }
+            
+            // Botón de ubicación en mapa
+            const locateBtn = document.getElementById('mapLocateBtn');
+            if (locateBtn) {
+                locateBtn.addEventListener('click', () => {
+                    if (window.PulseMesh && window.PulseMesh.getService('map')) {
+                        window.PulseMesh.getService('map').centerOnUser();
+                    }
+                });
+            }
+            
+            // Botón de enviar mensaje
+            const sendBtn = document.getElementById('sendBtn');
+            const messageInput = document.getElementById('messageInput');
+            if (sendBtn && messageInput) {
+                sendBtn.addEventListener('click', async () => {
+                    const message = messageInput.value.trim();
+                    if (message) {
+                        try {
+                            await window.PulseMesh.sendMessage(message, { type: 'broadcast' });
+                            messageInput.value = '';
+                            showNotification('Mensaje enviado', 'Tu mensaje ha sido enviado');
+                        } catch (error) {
+                            console.error('❌ Error enviando mensaje:', error);
+                        }
+                    }
+                });
+                
+                // Enviar con Enter
+                messageInput.addEventListener('keypress', (e) => {
+                    if (e.key === 'Enter' && !e.shiftKey) {
+                        e.preventDefault();
+                        sendBtn.click();
+                    }
+                });
+            }
+            
+            // Botón de escanear red
+            const scanBtn = document.getElementById('mapScanBtn');
+            if (scanBtn) {
+                scanBtn.addEventListener('click', async () => {
+                    try {
+                        if (window.PulseMesh.getService('webrtc')) {
+                            await window.PulseMesh.getService('webrtc').startDiscovery();
+                            showNotification('Escaneo iniciado', 'Buscando nodos en la red...');
+                        }
+                    } catch (error) {
+                        console.error('❌ Error escaneando red:', error);
+                    }
+                });
+            }
+            
+            // Botón de tema
+            const themeBtn = document.getElementById('toggleTheme');
+            if (themeBtn) {
+                themeBtn.addEventListener('click', () => {
+                    const currentTheme = document.documentElement.getAttribute('data-theme');
+                    const newTheme = currentTheme === 'dark' ? 'light' : 'dark';
+                    document.documentElement.setAttribute('data-theme', newTheme);
+                    localStorage.setItem('pulsemesh_theme', newTheme);
+                });
+            }
+            
+            // Botón de configuración
+            const settingsBtn = document.getElementById('settingsBtn');
+            const settingsModal = document.getElementById('settingsModal');
+            if (settingsBtn && settingsModal) {
+                settingsBtn.addEventListener('click', () => {
+                    settingsModal.classList.add('active');
+                });
+                
+                // Cerrar modal
+                settingsModal.querySelectorAll('.close-modal').forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        settingsModal.classList.remove('active');
+                    });
+                });
+            }
+            
+            // Tabs del mapa
+            document.querySelectorAll('.map-tab').forEach(tab => {
+                tab.addEventListener('click', (e) => {
+                    const tabId = e.currentTarget.dataset.tab;
+                    document.querySelectorAll('.map-tab').forEach(t => t.classList.remove('active'));
+                    document.querySelectorAll('.map-tab-content').forEach(c => c.classList.remove('active'));
+                    
+                    e.currentTarget.classList.add('active');
+                    document.getElementById(`${tabId}Tab`).classList.add('active');
+                });
+            });
+        }
+        
+        function updateNodeStatus(isActive) {
+            const toggleBtn = document.getElementById('toggleNodeBtn');
+            const statusText = document.getElementById('nodeToggleText');
+            const statusIndicator = document.getElementById('statusIndicator');
+            const nodeStatusText = document.getElementById('nodeStatusText');
+            const nodeStatusBadge = document.getElementById('nodeStatusBadge');
+            
+            if (isActive) {
+                toggleBtn.classList.add('btn-danger');
+                toggleBtn.classList.remove('btn-primary');
+                statusText.textContent = 'Desactivar Nodo';
+                statusIndicator.classList.add('active');
+                nodeStatusText.textContent = 'Activo';
+                nodeStatusBadge.classList.add('active');
+                showNotification('Nodo activado', 'Tu nodo está ahora activo en la red');
+            } else {
+                toggleBtn.classList.remove('btn-danger');
+                toggleBtn.classList.add('btn-primary');
+                statusText.textContent = 'Activar Nodo';
+                statusIndicator.classList.remove('active');
+                nodeStatusText.textContent = 'Inactivo';
+                nodeStatusBadge.classList.remove('active');
+                showNotification('Nodo desactivado', 'Tu nodo está ahora inactivo');
+            }
+        }
+        
+        function showNotification(title, message, type = 'info') {
+            const notification = document.createElement('div');
+            notification.className = `notification notification-${type}`;
+            notification.innerHTML = `
+                <div class="notification-header">
+                    <div class="notification-title">
+                        <i class="fas fa-${type === 'error' ? 'exclamation-circle' : type === 'success' ? 'check-circle' : 'info-circle'}"></i>
+                        ${title}
+                    </div>
+                    <button class="notification-close">
+                        <i class="fas fa-times"></i>
+                    </button>
+                </div>
+                <div class="notification-body">${message}</div>
+            `;
+            
+            document.body.appendChild(notification);
+            
+            // Auto-remover después de 5 segundos
+            setTimeout(() => {
+                notification.style.opacity = '0';
+                setTimeout(() => notification.remove(), 300);
+            }, 5000);
+            
+            // Cerrar manualmente
+            notification.querySelector('.notification-close').addEventListener('click', () => {
+                notification.style.opacity = '0';
+                setTimeout(() => notification.remove(), 300);
+            });
+        }
+        
+        function showError(title, message) {
+            showNotification(title, message, 'error');
+        }
+    </script>
+</body>
+</html>
